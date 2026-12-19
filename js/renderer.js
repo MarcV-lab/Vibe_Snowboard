@@ -53,6 +53,7 @@ class Renderer {
     this._drawTerrain(ctx, W, H, game);
     this._drawObstacles(ctx, game);
     this._drawPlayer(ctx, game);
+    this._drawForeground(ctx, game);
     game.particles.render(ctx);
     this._drawVignette(ctx, W, H);
   }
@@ -259,6 +260,16 @@ class Renderer {
     const groundY = baseY + game.terrain.getHeightAt(p.sampleX);
     const x = p.screenX;
     const y = groundY - p.y;
+    const t = this.time;
+
+    // --- Ground shadow (drawn before transform, stays on terrain) ---
+    if (!p.crashed) {
+      const shadowScale = Math.max(0.3, 1 - p.y / 200);
+      ctx.fillStyle = `rgba(60,100,160,${0.3 * shadowScale})`;
+      ctx.beginPath();
+      ctx.ellipse(x, groundY + 3, 24 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.save();
     ctx.translate(x, y);
@@ -267,77 +278,297 @@ class Renderer {
       ctx.rotate(p.rotation);
       ctx.globalAlpha = Math.max(0, 1 - p.crashTimer * 0.5);
     } else {
-      ctx.rotate(p.tilt + (p.grounded ? 0 : p.rotation));
+      ctx.rotate(p.tilt + (p.grounded ? 0 : p.rotation * 0.5));
     }
 
-    // Shadow on ground
-    if (!p.crashed) {
-      ctx.save();
-      ctx.rotate(-(p.tilt + (p.grounded ? 0 : p.rotation)));
-      ctx.fillStyle = 'rgba(80,120,180,0.25)';
-      ctx.beginPath();
-      ctx.ellipse(0, p.y + 4, 22, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+    const crouch = p.grounded ? 0 : 10;          // tuck knees when airborne
+    const lean = p.tilt * 30;                     // weight shift when carving
+    const speedRatio = Math.min(1, game.speed / (game.baseSpeed * 1.5));
+    const scarfWave = Math.sin(t * 8) * 4 * speedRatio;
+    const boosting = p.speedBoost > 0;
 
-    // Snowboard
-    ctx.fillStyle = p.speedBoost > 0 ? '#ffd54a' : '#e8403a';
+    // ============ SCARF (flows behind, drawn first = behind body) ============
+    ctx.strokeStyle = boosting ? '#ffd54a' : '#e84a5f';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(lean * 0.3 - 2, -58 + crouch);
+    ctx.quadraticCurveTo(
+      -20 - speedRatio * 15, -54 + crouch + scarfWave,
+      -35 - speedRatio * 25, -48 + crouch + scarfWave * 2
+    );
+    ctx.stroke();
+    // Scarf tail
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(lean * 0.3 - 2, -56 + crouch);
+    ctx.quadraticCurveTo(
+      -15 - speedRatio * 10, -48 + crouch - scarfWave,
+      -28 - speedRatio * 20, -40 + crouch - scarfWave
+    );
+    ctx.stroke();
+
+    // ============ SNOWBOARD ============
+    // Board base with gradient
+    const boardGrad = ctx.createLinearGradient(0, -8, 0, 2);
+    if (boosting) {
+      boardGrad.addColorStop(0, '#ffe082');
+      boardGrad.addColorStop(1, '#ffb300');
+    } else {
+      boardGrad.addColorStop(0, '#ff6b6b');
+      boardGrad.addColorStop(1, '#c0392b');
+    }
+    ctx.fillStyle = boardGrad;
     ctx.beginPath();
     if (ctx.roundRect) {
-      ctx.roundRect(-22, -6, 44, 8, 4);
+      ctx.roundRect(-26, -8, 52, 9, 4);
     } else {
-      ctx.rect(-22, -6, 44, 8);
+      ctx.rect(-26, -8, 52, 9);
     }
     ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(-18, -4, 36, 2);
+    // Board top stripe
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.fillRect(-22, -6, 44, 2);
+    // Board tip/tail highlights
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(-24, -4, 3, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(24, -4, 3, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Bindings
+    ctx.fillStyle = '#2c3e50';
+    ctx.fillRect(-12, -10, 8, 5);
+    ctx.fillRect(6, -10, 8, 5);
 
-    // Body — simple stylized snowboarder
-    const crouch = p.grounded ? 0 : 6;
-    // Legs
+    // ============ LEGS (bent knee stance) ============
+    // Back leg
+    ctx.strokeStyle = '#1a2a4a';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-10, -8);           // boot on board
+    ctx.lineTo(-8 + lean * 0.2, -24 + crouch);  // knee
+    ctx.lineTo(-2 + lean * 0.4, -36 + crouch);  // hip
+    ctx.stroke();
+    // Front leg
     ctx.strokeStyle = '#2a3a5a';
+    ctx.beginPath();
+    ctx.moveTo(10, -8);
+    ctx.lineTo(8 + lean * 0.2, -24 + crouch);
+    ctx.lineTo(2 + lean * 0.4, -36 + crouch);
+    ctx.stroke();
+    // Boots
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.ellipse(-10, -7, 7, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(10, -7, 7, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ============ TORSO (jacket with volume) ============
+    const hipX = lean * 0.4;
+    const hipY = -36 + crouch;
+    const shoulderX = lean * 0.8;
+    const shoulderY = -58 + crouch;
+
+    // Jacket body — filled shape, not a stick
+    const jacketGrad = ctx.createLinearGradient(0, shoulderY, 0, hipY);
+    jacketGrad.addColorStop(0, boosting ? '#ffca28' : '#4a90d9');
+    jacketGrad.addColorStop(1, boosting ? '#ff8f00' : '#2a5a9a');
+    ctx.fillStyle = jacketGrad;
+    ctx.beginPath();
+    ctx.moveTo(hipX - 8, hipY);
+    ctx.quadraticCurveTo(hipX - 10, hipY - 12, shoulderX - 9, shoulderY);
+    ctx.lineTo(shoulderX + 9, shoulderY);
+    ctx.quadraticCurveTo(hipX + 10, hipY - 12, hipX + 8, hipY);
+    ctx.closePath();
+    ctx.fill();
+    // Jacket zipper
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(hipX, hipY - 2);
+    ctx.lineTo(shoulderX, shoulderY + 2);
+    ctx.stroke();
+    // Collar
+    ctx.fillStyle = boosting ? '#ff8f00' : '#1a3a6a';
+    ctx.beginPath();
+    ctx.ellipse(shoulderX, shoulderY + 1, 9, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ============ ARMS (dynamic pose) ============
+    const armSwing = p.grounded ? p.carveIntensity * 12 : 18;
+    const armRaise = p.grounded ? 0 : -8;
+
+    // Back arm
+    ctx.strokeStyle = boosting ? '#ff8f00' : '#2a5a9a';
     ctx.lineWidth = 7;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-8, -6);
-    ctx.lineTo(-4, -22 + crouch);
-    ctx.moveTo(8, -6);
-    ctx.lineTo(4, -22 + crouch);
+    ctx.moveTo(shoulderX - 6, shoulderY + 4);
+    ctx.quadraticCurveTo(
+      shoulderX - 14 - armSwing, shoulderY + 8 + armRaise,
+      shoulderX - 18 - armSwing, shoulderY + 16 + armRaise
+    );
     ctx.stroke();
-    // Torso
-    ctx.strokeStyle = '#3a7abd';
-    ctx.lineWidth = 10;
+    // Back glove
+    ctx.fillStyle = '#222';
     ctx.beginPath();
-    ctx.moveTo(0, -22 + crouch);
-    ctx.lineTo(p.tilt * -20, -42 + crouch);
+    ctx.arc(shoulderX - 18 - armSwing, shoulderY + 16 + armRaise, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Front arm
+    ctx.strokeStyle = boosting ? '#ffca28' : '#4a90d9';
+    ctx.beginPath();
+    ctx.moveTo(shoulderX + 6, shoulderY + 4);
+    ctx.quadraticCurveTo(
+      shoulderX + 14 + armSwing, shoulderY + 6 + armRaise,
+      shoulderX + 20 + armSwing, shoulderY + 12 + armRaise
+    );
     ctx.stroke();
-    // Arms
-    ctx.strokeStyle = '#3a7abd';
+    // Front glove
+    ctx.fillStyle = '#333';
+    ctx.beginPath();
+    ctx.arc(shoulderX + 20 + armSwing, shoulderY + 12 + armRaise, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ============ HEAD (helmet + goggles + face) ============
+    const headX = shoulderX + lean * 0.2;
+    const headY = shoulderY - 12;
+
+    // Neck
+    ctx.strokeStyle = '#e8b88a';
     ctx.lineWidth = 5;
-    const armSwing = p.grounded ? p.carveIntensity * 10 : 14;
     ctx.beginPath();
-    ctx.moveTo(p.tilt * -10, -34 + crouch);
-    ctx.lineTo(-16 - armSwing, -28 + crouch);
-    ctx.moveTo(p.tilt * -10, -34 + crouch);
-    ctx.lineTo(16 + armSwing, -30 + crouch);
+    ctx.moveTo(shoulderX, shoulderY);
+    ctx.lineTo(headX, headY + 6);
     ctx.stroke();
-    // Head
+
+    // Face (skin)
     ctx.fillStyle = '#f0c8a0';
     ctx.beginPath();
-    ctx.arc(p.tilt * -24, -50 + crouch, 8, 0, Math.PI * 2);
+    ctx.arc(headX, headY, 9, 0, Math.PI * 2);
     ctx.fill();
-    // Helmet
-    ctx.fillStyle = '#e8403a';
+
+    // Helmet — covers top and back of head
+    const helmetGrad = ctx.createLinearGradient(headX, headY - 10, headX, headY + 4);
+    helmetGrad.addColorStop(0, boosting ? '#ffca28' : '#e74c3c');
+    helmetGrad.addColorStop(1, boosting ? '#ff8f00' : '#c0392b');
+    ctx.fillStyle = helmetGrad;
     ctx.beginPath();
-    ctx.arc(p.tilt * -24, -52 + crouch, 8, Math.PI, 0);
+    ctx.arc(headX, headY - 1, 10, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.lineTo(headX + 8, headY + 4);
+    ctx.quadraticCurveTo(headX, headY + 1, headX - 10, headY + 2);
+    ctx.closePath();
     ctx.fill();
-    // Goggles
-    ctx.fillStyle = '#1a1a2e';
-    ctx.fillRect(p.tilt * -24 - 6, -52 + crouch, 12, 4);
+    // Helmet vent detail
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(headX - 4, headY - 8);
+    ctx.lineTo(headX + 2, headY - 9);
+    ctx.stroke();
+
+    // Goggles — strap + lens with shine
+    ctx.strokeStyle = '#1a1a2e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(headX - 10, headY - 2);
+    ctx.lineTo(headX - 12, headY - 1);
+    ctx.stroke();
+    // Goggle lens
+    const lensGrad = ctx.createLinearGradient(headX - 6, headY - 4, headX + 6, headY + 2);
+    lensGrad.addColorStop(0, '#4af0ff');
+    lensGrad.addColorStop(0.5, '#1a8aaa');
+    lensGrad.addColorStop(1, '#0a4a5a');
+    ctx.fillStyle = lensGrad;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(headX - 7, headY - 4, 15, 7, 3);
+    } else {
+      ctx.rect(headX - 7, headY - 4, 15, 7);
+    }
+    ctx.fill();
+    // Goggle shine
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.beginPath();
+    ctx.ellipse(headX - 3, headY - 2, 3, 1.5, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Goggle frame
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(headX - 7, headY - 4, 15, 7, 3);
+    } else {
+      ctx.rect(headX - 7, headY - 4, 15, 7);
+    }
+    ctx.stroke();
+
+    // Mouth (determined expression)
+    ctx.strokeStyle = '#a06040';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(headX + 2, headY + 5, 3, 0.1, Math.PI - 0.1);
+    ctx.stroke();
 
     ctx.restore();
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Foreground parallax — dark tree silhouettes at the bottom edge,
+   * scrolling FASTER than the terrain (closer to camera = faster).
+   * Sparse and low so they frame the action without blocking it.
+   */
+  _drawForeground(ctx, game) {
+    const W = this.width;
+    const H = this.height;
+    const scroll = game.terrain.scrollX * 1.6; // faster = closer to camera
+    const baseScroll = game.terrain.scrollX;
+
+    // Generate deterministic foreground trees based on world position
+    // Only draw a few at a time — sparse framing, not obstruction
+    const spacing = 700; // pixels between foreground trees (world space)
+    const firstTree = Math.floor((baseScroll - 200) / spacing) * spacing;
+
+    for (let wx = firstTree; wx < baseScroll + W + 400; wx += spacing) {
+      const sx = wx - scroll;
+      if (sx < -100 || sx > W + 100) continue;
+
+      // Deterministic variation per tree
+      const seed = Math.sin(wx * 0.01) * 0.5 + 0.5;
+      const treeH = 80 + seed * 60;
+      const treeW = 30 + seed * 20;
+      const bottomY = H + 10; // anchored below screen bottom
+
+      // Dark silhouette — almost black with a blue tint
+      ctx.fillStyle = 'rgba(8, 15, 30, 0.85)';
+
+      // Trunk
+      ctx.fillRect(sx - 3, bottomY - treeH * 0.3, 6, treeH * 0.3);
+
+      // Pine tree layers (triangles)
+      const layers = 4;
+      for (let i = 0; i < layers; i++) {
+        const ly = bottomY - treeH * 0.2 - i * (treeH * 0.2);
+        const lw = treeW * (1 - i * 0.2);
+        ctx.beginPath();
+        ctx.moveTo(sx, ly - treeH * 0.25);
+        ctx.lineTo(sx - lw / 2, ly);
+        ctx.lineTo(sx + lw / 2, ly);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Subtle snow rim light on the left edge (moonlight)
+      ctx.strokeStyle = 'rgba(120, 160, 220, 0.15)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx - 1, bottomY - treeH * 0.9);
+      ctx.lineTo(sx - treeW * 0.4, bottomY - treeH * 0.2);
+      ctx.stroke();
+    }
   }
 
   _drawVignette(ctx, W, H) {

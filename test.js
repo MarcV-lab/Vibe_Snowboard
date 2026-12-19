@@ -97,7 +97,7 @@ function makeWorld(viewWidth = 1200) {
   const terrain = new Terrain();
   const player = new Player(terrain);
   const obstacles = new ObstacleManager(terrain);
-  const baseSpeed = Math.round(viewWidth * 0.28);
+  const baseSpeed = Math.round(viewWidth * 0.56);
   player.configure(viewWidth);
   obstacles.configure(viewWidth, baseSpeed);
   obstacles.reset();
@@ -322,21 +322,21 @@ test('REGRESSION: reaction time is consistent across screen sizes', () => {
   // Reaction time = (viewWidth - screenAnchor) / baseSpeed
   // Should be ~2.5s on any screen because both scale proportionally.
   for (const w of [400, 800, 1200, 1920]) {
-    const baseSpeed = Math.round(w * 0.28);
+    const baseSpeed = Math.round(w * 0.56);
     const anchor = Math.round(w * 0.28);
     const reactionTime = (w - anchor) / baseSpeed;
-    assertRange(reactionTime, 2.0, 3.0,
-      `reaction time at ${w}px: ${reactionTime.toFixed(2)}s should be ~2.5s`);
+    assertRange(reactionTime, 1.0, 1.5,
+      `reaction time at ${w}px: ${reactionTime.toFixed(2)}s should be ~1.25s`);
   }
 });
 
 test('REGRESSION: mobile screen (400px) has playable reaction time', () => {
   const w = 400;
-  const baseSpeed = Math.round(w * 0.28); // 112 px/s
+  const baseSpeed = Math.round(w * 0.56); // 224 px/s
   const anchor = Math.round(w * 0.28);    // 112 px
   const reactionTime = (w - anchor) / baseSpeed;
-  assert(reactionTime > 2.0,
-    `mobile reaction time ${reactionTime.toFixed(2)}s should be > 2s`);
+  assert(reactionTime > 1.0,
+    `mobile reaction time ${reactionTime.toFixed(2)}s should be > 1s`);
 });
 
 // ============================================================
@@ -382,21 +382,21 @@ test('REGRESSION: spawn gaps scale with view width', () => {
   const terrain = new Terrain();
   const obs = new ObstacleManager(terrain);
 
-  obs.configure(400, 112);
+  obs.configure(400, 224);
   const mobileGapMin = obs.spawnGapMin;
 
-  obs.configure(1200, 336);
+  obs.configure(1200, 672);
   const desktopGapMin = obs.spawnGapMin;
 
   assert(desktopGapMin > mobileGapMin,
     'desktop gaps should be larger than mobile (proportional scaling)');
-  // Ratio should match speed ratio (336/112 = 3)
+  // Ratio should match speed ratio (672/224 = 3)
   assertClose(desktopGapMin / mobileGapMin, 3, 0.2, 'gap ratio should match speed ratio');
 });
 
 test('REGRESSION: time between obstacles is 2.5–5s at base speed', () => {
   for (const w of [400, 1200, 1920]) {
-    const baseSpeed = Math.round(w * 0.28);
+    const baseSpeed = Math.round(w * 0.56);
     const terrain = new Terrain();
     const obs = new ObstacleManager(terrain);
     obs.configure(w, baseSpeed);
@@ -587,9 +587,9 @@ test('particle pool is capped', () => {
 console.log('\n── Game Balance Simulation ───────────');
 // ============================================================
 
-test('SIMULATION: idle player survives at least 3 seconds on mobile', () => {
-  // An idle player (no input) should NOT die instantly.
-  // First obstacle arrives after ~4s reaction time + travel time.
+test('SIMULATION: idle player survives at least 1.5 seconds on mobile', () => {
+  // At 2× speed, obstacles arrive faster. Idle player should still
+  // survive long enough to see and react to the first obstacle.
   const w = 400;
   const { terrain, player, obstacles, baseSpeed } = makeWorld(w);
   let survived = 0;
@@ -603,11 +603,11 @@ test('SIMULATION: idle player survives at least 3 seconds on mobile', () => {
     if (events.some(e => e.type === 'crash')) break;
     survived += DT;
   }
-  assert(survived >= 3.0,
-    `idle player survived ${survived.toFixed(1)}s, should be >= 3s (was < 1s before fix)`);
+  assert(survived >= 1.5,
+    `idle player survived ${survived.toFixed(1)}s, should be >= 1.5s`);
 });
 
-test('SIMULATION: idle player survives at least 3 seconds on desktop', () => {
+test('SIMULATION: idle player survives at least 1.5 seconds on desktop', () => {
   const w = 1200;
   const { terrain, player, obstacles, baseSpeed } = makeWorld(w);
   let survived = 0;
@@ -621,8 +621,8 @@ test('SIMULATION: idle player survives at least 3 seconds on desktop', () => {
     if (events.some(e => e.type === 'crash')) break;
     survived += DT;
   }
-  assert(survived >= 3.0,
-    `idle player survived ${survived.toFixed(1)}s, should be >= 3s`);
+  assert(survived >= 1.5,
+    `idle player survived ${survived.toFixed(1)}s, should be >= 1.5s`);
 });
 
 test('SIMULATION: simple AI dodging survives 30+ seconds', () => {
@@ -671,11 +671,11 @@ test('SIMULATION: simple AI dodging survives 30+ seconds', () => {
 
 test('SIMULATION: speed stays within sane bounds during play', () => {
   const w = 1200;
-  const baseSpeed = Math.round(w * 0.28);
+  const baseSpeed = Math.round(w * 0.56);
   const maxSpeed = baseSpeed * 1.6 * 1.3; // base + 60% difficulty + 30% boost
-  assertRange(baseSpeed, 330, 340, `base speed at 1200px: ${baseSpeed}`);
-  assertRange(maxSpeed, 680, 710, `max speed at 1200px: ${Math.round(maxSpeed)}`);
-  assert(maxSpeed < 800, 'max speed should be under 800 px/s at 1200px');
+  assertRange(baseSpeed, 665, 675, `base speed at 1200px: ${baseSpeed}`);
+  assertRange(maxSpeed, 1380, 1420, `max speed at 1200px: ${Math.round(maxSpeed)}`);
+  assert(maxSpeed < 1500, 'max speed should be under 800 px/s at 1200px');
 });
 
 // ============================================================
@@ -688,19 +688,19 @@ test('terrain has continuous downhill grade', () => {
   const h1 = t._heightAt(0);
   const h2 = t._heightAt(5000);
   const h3 = t._heightAt(10000);
-  // With 6% grade: h(5000) ≈ h(0) + 300, h(10000) ≈ h(0) + 600
+  // With 15% grade: h(5000) ≈ h(0) + 750, h(10000) ≈ h(0) + 1500
   // Hills add ±78px variation, so the trend should still be clearly downward
-  assert(h2 > h1 + 150, `h(5000)=${h2.toFixed(0)} should be > h(0)=${h1.toFixed(0)} + 150`);
-  assert(h3 > h2 + 150, `h(10000)=${h3.toFixed(0)} should be > h(5000)=${h2.toFixed(0)} + 150`);
+  assert(h2 > h1 + 400, `h(5000)=${h2.toFixed(0)} should be > h(0)=${h1.toFixed(0)} + 150`);
+  assert(h3 > h2 + 400, `h(10000)=${h3.toFixed(0)} should be > h(5000)=${h2.toFixed(0)} + 150`);
 });
 
-test('downhill grade is approximately 6%', () => {
+test('downhill grade is approximately 15%', () => {
   const t = new Terrain();
   // Sample the raw function over a long distance to average out hills
   const h1 = t._heightAt(0);
   const h2 = t._heightAt(20000);
   const grade = (h2 - h1) / 20000;
-  assertRange(grade, 0.04, 0.08, `grade ${grade.toFixed(3)} should be ~0.06`);
+  assertRange(grade, 0.12, 0.18, `grade ${grade.toFixed(3)} should be ~0.15`);
 });
 
 test('dynamic camera keeps player at fixed screen Y', () => {

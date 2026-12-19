@@ -11,8 +11,8 @@ class Player {
     this.screenAnchor = 350; // set by configure()
     this.laneWidth = 120;    // set by configure()
     this.carveSpeed = 5.0;   // laneOffset units per second (full range in 0.4s)
-    this.jumpVelocity = 550;
-    this.gravity = 1400;
+    this.jumpVelocity = 700;  // increased for tree clearance at high speed
+    this.gravity = 1600;      // matched to jump velocity for snappy arc
     this.reset();
   }
 

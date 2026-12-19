@@ -36,8 +36,8 @@ class Terrain {
     h += Math.sin(worldX * 0.011 + s[2]) * 8;
     // Continuous downhill: terrain drops as worldX increases (going forward).
     // Positive h = lower on screen (canvas Y grows downward).
-    // 6% grade — noticeable but not extreme.
-    h += worldX * 0.06;
+    // 15% grade — steep and dramatic.
+    h += worldX * 0.15;
     return h;
   }
 

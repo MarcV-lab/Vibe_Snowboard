@@ -45,7 +45,7 @@ class Game {
    */
   _configureForWidth() {
     const w = this.renderer.width;
-    this.baseSpeed = Math.round(w * 0.28);
+    this.baseSpeed = Math.round(w * 0.56);
     this.player.configure(w);
     this.obstacles.configure(w, this.baseSpeed);
     // If a game is in progress, keep current speed within new bounds
