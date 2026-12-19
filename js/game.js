@@ -3,6 +3,9 @@
 /**
  * Game — orchestrates all systems: state machine, scoring, combos,
  * collisions, difficulty progression, high-score persistence.
+ *
+ * All speed and distance values scale with view width so the game
+ * feels identical on a phone (400px) and a desktop (1920px).
  */
 class Game {
   constructor(canvas) {
@@ -20,15 +23,39 @@ class Game {
     this.displayScore = 0;
     this.combo = 0;
     this.comboTimer = 0;
-    this.speed = 300;
-    this.baseSpeed = 300;
+    this.baseSpeed = 200;   // set by _configureForWidth()
+    this.speed = 200;
     this.distance = 0;
     this.difficulty = 0;
     this.highScore = this._loadHighScore();
     this.stateTimer = 0;
 
+    this._configureForWidth();
     this._bindUI();
     this._updateHighScoreUI();
+
+    // Reconfigure on resize / orientation change
+    window.addEventListener('resize', () => this._configureForWidth());
+  }
+
+  /**
+   * Scale all speed and layout values to the current view width.
+   * Reference: 1200px wide → baseSpeed 216 px/s (about 4s of reaction
+   * time from screen edge to player). Same ratio on any screen.
+   */
+  _configureForWidth() {
+    const w = this.renderer.width;
+    // Base speed: 18% of screen width per second.
+    // Obstacle at right edge takes ~4s to reach the player at 28% anchor.
+    this.baseSpeed = Math.round(w * 0.18);
+    this.player.configure(w);
+    this.obstacles.configure(w, this.baseSpeed);
+    // If a game is in progress, keep current speed within new bounds
+    if (this.state === 'playing') {
+      this.speed = Math.min(this.speed, this.baseSpeed * 2);
+    } else {
+      this.speed = this.baseSpeed;
+    }
   }
 
   _bindUI() {
@@ -114,17 +141,12 @@ class Game {
   }
 
   update(dt) {
-    // Mute toggle works in any state
     if (this.input.mutePressed) {
       this.audio.toggleMute();
     }
 
     if (this.state === 'menu') {
-      // Idle animation: slowly scroll terrain behind menu
-      this.terrain.update(60, this.renderer.width);
-      if (this.input.anyInput) {
-        // Don't auto-start on any input; button handles it.
-      }
+      this.terrain.update(this.baseSpeed * 0.3, this.renderer.width);
       this.input.postUpdate();
       return;
     }
@@ -152,9 +174,11 @@ class Game {
 
     // --- Playing state ---
 
-    // Difficulty ramps with distance
-    this.difficulty = Math.min(1, this.distance / 15000);
-    const targetSpeed = this.baseSpeed + this.difficulty * 350 + this.player.speedBoost * 200;
+    // Difficulty ramps with distance — speed increases by at most 60%
+    // over the entire run, never the old +175%.
+    this.difficulty = Math.min(1, this.distance / (this.baseSpeed * 80));
+    const targetSpeed = this.baseSpeed * (1 + this.difficulty * 0.6)
+      + this.player.speedBoost * this.baseSpeed * 0.3;
     this.speed += (targetSpeed - this.speed) * Math.min(1, dt * 2);
 
     this.distance += this.speed * dt;
@@ -183,7 +207,6 @@ class Game {
       this.audio.land();
       const gy = this.renderer.baseY + this.terrain.getHeightAt(this.player.sampleX);
       this.particles.snowSpray(this.player.screenX, gy, 0, Math.min(2, playerEvent.impact / 300));
-      // Air time reward
       if (playerEvent.airTime > 0.6) {
         const pts = Math.floor(playerEvent.airTime * 80);
         this._addScore(pts, this.player.screenX, gy - 80, `AIR +${pts}`, 'rgba(120,220,255,1)');
@@ -199,7 +222,7 @@ class Game {
       this.particles.snowSpray(p.screenX - dir * 15, gy, dir, p.carveIntensity);
     }
     this.audio.setCarving(p.grounded && p.carveIntensity > 0, p.carveIntensity);
-    this.audio.setWindIntensity(Math.min(1, this.speed / 700));
+    this.audio.setWindIntensity(Math.min(1, this.speed / (this.baseSpeed * 2)));
 
     // Air trail
     if (!p.grounded && !p.crashed) {
@@ -237,10 +260,10 @@ class Game {
 
     this.particles.update(dt);
 
-    // HUD update (smooth score display)
+    // HUD update
     this.displayScore += (this.score - this.displayScore) * Math.min(1, dt * 8);
     document.getElementById('score').textContent = Math.floor(this.displayScore).toLocaleString();
-    document.getElementById('speed').textContent = `${Math.round(this.speed / 10)} km/h`;
+    document.getElementById('speed').textContent = `${Math.round(this.speed / (this.baseSpeed / 30))} km/h`;
 
     this.input.postUpdate();
   }

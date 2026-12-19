@@ -60,6 +60,32 @@ js/renderer.js      — all canvas drawing (sky, mountains, terrain, entities)
 - **Boost** — grab a golden arrow: `+50`, temporary speed boost, combo +1
 - **Combo multiplier** — each combo level adds `+25%` to event scores
 
+## Game Balance
+
+All speeds and distances scale proportionally to screen width, so the game
+feels identical on a phone (400px) and a desktop (1920px):
+
+| Parameter | Formula | 400px (phone) | 1200px (desktop) |
+|-----------|---------|---------------|-------------------|
+| Base speed | `width × 0.18` | 72 px/s | 216 px/s |
+| Screen anchor | `width × 0.28` | 112 px | 336 px |
+| Lane width | `width × 0.12` | 48 px | 144 px |
+| Reaction time | `(width − anchor) / speed` | ~4s | ~4s |
+| Obstacle gap | `speed × 2.5–5.0` | 2.5–5s apart | 2.5–5s apart |
+| Max speed | `base × 1.6 + boost` | ~150 px/s | ~450 px/s |
+| Carve speed | full lane in 0.4s | responsive | responsive |
+
+## Tests
+
+```bash
+node test.js
+```
+
+41 tests covering: terrain generation, player physics (jump arc, carving,
+crash), proportional scaling regression tests, obstacle spawning and
+collision detection, particle pooling, and full game balance simulations
+(idle survival time, AI dodging survivability, speed bounds).
+
 ## License
 
 MIT

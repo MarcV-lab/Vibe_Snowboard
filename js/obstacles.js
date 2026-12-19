@@ -2,27 +2,44 @@
 
 /**
  * ObstacleManager — spawns, tracks, and collision-checks trees, rocks, boosts.
- * Obstacles live in world space and scroll with the terrain.
+ * All distances scale with view width so difficulty is consistent
+ * across phone, tablet, and desktop screens.
  */
 class ObstacleManager {
   constructor(terrain) {
     this.terrain = terrain;
+    this.laneWidth = 120;     // set by configure()
+    this.spawnGapMin = 500;   // set by configure()
+    this.spawnGapMax = 1000;  // set by configure()
+    this.firstSpawnX = 1500;  // set by configure()
     this.reset();
+  }
+
+  /**
+   * Scale spawn distances to the view width.
+   * Gaps are sized so obstacles arrive every 2.5–5s at base speed.
+   */
+  configure(viewWidth, baseSpeed) {
+    this.laneWidth = Math.round(viewWidth * 0.12);
+    // Time between obstacles = gap / speed. Target 2.5–5s at base speed.
+    this.spawnGapMin = Math.round(baseSpeed * 2.5);
+    this.spawnGapMax = Math.round(baseSpeed * 5.0);
+    // First obstacle spawns well off-screen right
+    this.firstSpawnX = Math.round(viewWidth * 1.5);
   }
 
   reset() {
     this.obstacles = [];
-    this.nextSpawnX = 1200;
-    this.spawnGapMin = 350;
-    this.spawnGapMax = 700;
+    this.nextSpawnX = this.firstSpawnX;
   }
 
   update(scrollSpeed, viewWidth, difficulty) {
     // Spawn ahead
-    const horizon = this.terrain.scrollX + viewWidth + 1800;
+    const horizon = this.terrain.scrollX + viewWidth + this.spawnGapMax * 2;
     while (this.nextSpawnX < horizon) {
       this._spawn(this.nextSpawnX, difficulty);
       const gap = this.spawnGapMin + Math.random() * (this.spawnGapMax - this.spawnGapMin);
+      // Difficulty tightens gaps by at most 30%
       this.nextSpawnX += gap / (1 + difficulty * 0.3);
     }
 
@@ -37,13 +54,12 @@ class ObstacleManager {
     if (roll < 0.40) type = 'tree';
     else if (roll < 0.70) type = 'rock';
     else if (roll < 0.85) type = 'boost';
-    else type = 'tree'; // extra trees at higher difficulty
+    else type = 'tree';
 
-    // Lane offset: where on the slope width it sits (-1..1)
-    const lane = (Math.random() * 2 - 1) * 0.85;
-    // Sample terrain at the effective world position (including lane offset)
-    // so the obstacle sits correctly on the slope at its screen position.
-    const effectiveX = worldX + lane * 120;
+    // Lane offset: keep obstacles within reach of the player (-0.8..0.8)
+    // so every obstacle is dodgeable.
+    const lane = (Math.random() * 2 - 1) * 0.8;
+    const effectiveX = worldX + lane * this.laneWidth;
     const groundH = this.terrain.getHeightAt(effectiveX);
 
     const defs = {
@@ -63,13 +79,13 @@ class ObstacleManager {
       solid: def.solid,
       points: def.points,
       counted: false,
-      sway: Math.random() * Math.PI * 2, // for tree sway animation
+      sway: Math.random() * Math.PI * 2,
     });
   }
 
   /** Screen x of an obstacle given the camera scroll. */
   screenX(o) {
-    return o.worldX - this.terrain.scrollX + o.lane * 120;
+    return o.worldX - this.terrain.scrollX + o.lane * this.laneWidth;
   }
 
   /**
@@ -100,10 +116,10 @@ class ObstacleManager {
           events.push({ type: 'boost', obstacle: o });
         }
       } else if (!o.counted && o.solid) {
-        // Near-miss detection: passed close without touching
+        // Near-miss: passed close without touching
         const dx = Math.abs((pb.x + pb.w / 2) - (ob.x + ob.w / 2));
         const passed = (pb.x > ob.x + ob.w) || (pb.x + pb.w < ob.x);
-        if (passed && dx < 90 && !o.counted) {
+        if (passed && dx < this.laneWidth * 0.6 && !o.counted) {
           o.counted = true;
           events.push({ type: 'nearmiss', obstacle: o });
         }
