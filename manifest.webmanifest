@@ -1,0 +1,17 @@
+{
+  "name": "Snowboard Downhill",
+  "short_name": "Snowboard",
+  "description": "Endless-runner snowboarding game. Carve, jump, survive.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a1428",
+  "theme_color": "#0a1428",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%82%3C/text%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

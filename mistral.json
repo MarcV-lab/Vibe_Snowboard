@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 2,
+  "kind": "app",
+  "name": "snowboard-downhill",
+  "modules": [
+    {
+      "type": "app",
+      "name": "web",
+      "path": ".",
+      "routes": [
+        {
+          "path": "/"
+        }
+      ],
+      "port": 3001,
+      "serve": "static",
+      "runtime": "node",
+      "build": {
+        "context": ".",
+        "dockerfile": "Dockerfile",
+        "target": "runtime"
+      },
+      "deploy": {
+        "startCommand": "node server.mjs"
+      }
+    }
+  ]
+}
