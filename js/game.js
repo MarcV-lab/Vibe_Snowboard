@@ -40,14 +40,12 @@ class Game {
 
   /**
    * Scale all speed and layout values to the current view width.
-   * Reference: 1200px wide → baseSpeed 216 px/s (about 4s of reaction
-   * time from screen edge to player). Same ratio on any screen.
+   * Reference: baseSpeed = 14% of screen width per second.
+   * Obstacle at right edge takes ~5s to reach the player at 28% anchor.
    */
   _configureForWidth() {
     const w = this.renderer.width;
-    // Base speed: 18% of screen width per second.
-    // Obstacle at right edge takes ~4s to reach the player at 28% anchor.
-    this.baseSpeed = Math.round(w * 0.18);
+    this.baseSpeed = Math.round(w * 0.14);
     this.player.configure(w);
     this.obstacles.configure(w, this.baseSpeed);
     // If a game is in progress, keep current speed within new bounds
@@ -104,6 +102,14 @@ class Game {
     document.getElementById('menu').classList.add('hidden');
     document.getElementById('game-over').classList.add('hidden');
     document.getElementById('hud').classList.remove('hidden');
+
+    // Show touch zone guide on touch devices, fade after 4s
+    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+      const zones = document.getElementById('touch-zones');
+      zones.classList.remove('hidden', 'fade-out');
+      setTimeout(() => zones.classList.add('fade-out'), 4000);
+      setTimeout(() => zones.classList.add('hidden'), 5000);
+    }
   }
 
   _gameOver() {
@@ -146,14 +152,14 @@ class Game {
     }
 
     if (this.state === 'menu') {
-      this.terrain.update(this.baseSpeed * 0.3, this.renderer.width);
+      this.terrain.update(this.baseSpeed * 0.3 * dt, this.renderer.width);
       this.input.postUpdate();
       return;
     }
 
     if (this.state === 'gameover') {
       this.particles.update(dt);
-      this.terrain.update(this.speed * 0.2, this.renderer.width);
+      this.terrain.update(this.speed * 0.2 * dt, this.renderer.width);
       this.input.postUpdate();
       return;
     }
@@ -162,7 +168,7 @@ class Game {
       this.stateTimer += dt;
       this.player.update(dt, this.input, 0);
       this.particles.update(dt);
-      this.terrain.update(this.speed * 0.3, this.renderer.width);
+      this.terrain.update(this.speed * 0.3 * dt, this.renderer.width);
       this.audio.setCarving(false, 0);
       this.audio.setWindIntensity(0);
       if (this.stateTimer > 1.8) {
@@ -193,9 +199,9 @@ class Game {
       }
     }
 
-    // World scroll
-    this.terrain.update(this.speed, this.renderer.width);
-    this.obstacles.update(this.speed, this.renderer.width, this.difficulty);
+    // World scroll — speed is px/s, dt converts to px/frame
+    this.terrain.update(this.speed * dt, this.renderer.width);
+    this.obstacles.update(this.speed * dt, this.renderer.width, this.difficulty);
 
     // Player physics
     const playerEvent = this.player.update(dt, this.input, this.speed);

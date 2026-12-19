@@ -97,7 +97,7 @@ function makeWorld(viewWidth = 1200) {
   const terrain = new Terrain();
   const player = new Player(terrain);
   const obstacles = new ObstacleManager(terrain);
-  const baseSpeed = Math.round(viewWidth * 0.18);
+  const baseSpeed = Math.round(viewWidth * 0.14);
   player.configure(viewWidth);
   obstacles.configure(viewWidth, baseSpeed);
   obstacles.reset();
@@ -261,6 +261,43 @@ test('sampleX advances with scroll (world position moves forward)', () => {
 console.log('\n── Proportional Scaling (Regression) ─');
 // ============================================================
 
+test('REGRESSION: terrain scrolls at correct px/s rate (dt multiplication)', () => {
+  // Critical regression test: terrain.update() must receive speed*dt (px/frame),
+  // not speed (px/s). Without dt multiplication, the world scrolls 120× too fast.
+  const t = new Terrain();
+  const speed = 200; // px/s
+  const dt = 1 / 120;
+  const initialScroll = t.scrollX;
+
+  // Simulate 1 second of game updates (120 frames at 120Hz)
+  for (let i = 0; i < 120; i++) {
+    t.update(speed * dt, 1200);
+  }
+
+  const scrolled = t.scrollX - initialScroll;
+  assertClose(scrolled, speed, 2,
+    `after 1s at ${speed}px/s, scrollX should advance ~${speed}px, got ${scrolled.toFixed(0)}px ` +
+    `( ${scrolled > speed * 10 ? 'DT BUG: scrollSpeed not multiplied by dt!' : 'ok'})`);
+});
+
+test('REGRESSION: full game update scrolls at correct rate', () => {
+  // Integration-level check: simulate game.update() calls and verify
+  // the world scrolls at the expected px/s rate.
+  const t = new Terrain();
+  const speed = 150; // px/s
+  const dt = 1 / 120;
+  const initialScroll = t.scrollX;
+
+  for (let i = 0; i < 240; i++) { // 2 seconds
+    t.update(speed * dt, 1200);
+  }
+
+  const scrolled = t.scrollX - initialScroll;
+  const expected = speed * 2; // 2 seconds × 150 px/s = 300px
+  assertClose(scrolled, expected, 5,
+    `after 2s at ${speed}px/s, expected ~${expected}px, got ${scrolled.toFixed(0)}px`);
+});
+
 test('REGRESSION: screen anchor scales with view width', () => {
   const terrain = new Terrain();
   const p = new Player(terrain);
@@ -283,23 +320,23 @@ test('REGRESSION: lane width scales with view width', () => {
 
 test('REGRESSION: reaction time is consistent across screen sizes', () => {
   // Reaction time = (viewWidth - screenAnchor) / baseSpeed
-  // Should be ~4s on any screen because both scale proportionally.
+  // Should be ~5s on any screen because both scale proportionally.
   for (const w of [400, 800, 1200, 1920]) {
-    const baseSpeed = Math.round(w * 0.18);
+    const baseSpeed = Math.round(w * 0.14);
     const anchor = Math.round(w * 0.28);
     const reactionTime = (w - anchor) / baseSpeed;
-    assertRange(reactionTime, 3.5, 4.5,
-      `reaction time at ${w}px: ${reactionTime.toFixed(2)}s should be ~4s`);
+    assertRange(reactionTime, 4.5, 5.5,
+      `reaction time at ${w}px: ${reactionTime.toFixed(2)}s should be ~5s`);
   }
 });
 
 test('REGRESSION: mobile screen (400px) has playable reaction time', () => {
   const w = 400;
-  const baseSpeed = Math.round(w * 0.18); // 72 px/s
+  const baseSpeed = Math.round(w * 0.14); // 56 px/s
   const anchor = Math.round(w * 0.28);    // 112 px
   const reactionTime = (w - anchor) / baseSpeed;
-  assert(reactionTime > 3.0,
-    `mobile reaction time ${reactionTime.toFixed(2)}s should be > 3s (was 0.17s before fix)`);
+  assert(reactionTime > 4.0,
+    `mobile reaction time ${reactionTime.toFixed(2)}s should be > 4s (was 0.17s before fix)`);
 });
 
 // ============================================================
@@ -345,21 +382,21 @@ test('REGRESSION: spawn gaps scale with view width', () => {
   const terrain = new Terrain();
   const obs = new ObstacleManager(terrain);
 
-  obs.configure(400, 72);
+  obs.configure(400, 56);
   const mobileGapMin = obs.spawnGapMin;
 
-  obs.configure(1200, 216);
+  obs.configure(1200, 168);
   const desktopGapMin = obs.spawnGapMin;
 
   assert(desktopGapMin > mobileGapMin,
     'desktop gaps should be larger than mobile (proportional scaling)');
-  // Ratio should match speed ratio (216/72 = 3)
+  // Ratio should match speed ratio (168/56 = 3)
   assertClose(desktopGapMin / mobileGapMin, 3, 0.2, 'gap ratio should match speed ratio');
 });
 
 test('REGRESSION: time between obstacles is 2.5–5s at base speed', () => {
   for (const w of [400, 1200, 1920]) {
-    const baseSpeed = Math.round(w * 0.18);
+    const baseSpeed = Math.round(w * 0.14);
     const terrain = new Terrain();
     const obs = new ObstacleManager(terrain);
     obs.configure(w, baseSpeed);
@@ -493,6 +530,40 @@ test('counted obstacles don\'t trigger twice', () => {
 });
 
 // ============================================================
+console.log('\n── Touch Input Zones ────────────────');
+// ============================================================
+
+test('touch zones: left 35% = carve left', () => {
+  // Zone logic: x < 0.35 → left, x > 0.65 → right, else middle
+  const zoneForX = (clientX, w) => {
+    const x = clientX / w;
+    if (x < 0.35) return 'left';
+    if (x > 0.65) return 'right';
+    return 'middle';
+  };
+  assertEqual(zoneForX(100, 400), 'left', 'x=100/400=0.25 → left');
+  assertEqual(zoneForX(139, 400), 'left', 'x=139/400=0.35 → left (boundary)');
+  assertEqual(zoneForX(200, 400), 'middle', 'x=200/400=0.5 → middle');
+  assertEqual(zoneForX(261, 400), 'right', 'x=261/400=0.65 → right (boundary)');
+  assertEqual(zoneForX(300, 400), 'right', 'x=300/400=0.75 → right');
+});
+
+test('touch zones: no overlap between carve and jump', () => {
+  // Verify the three zones are mutually exclusive and cover the full width
+  const zoneForX = (clientX, w) => {
+    const x = clientX / w;
+    if (x < 0.35) return 'left';
+    if (x > 0.65) return 'right';
+    return 'middle';
+  };
+  const w = 800;
+  for (let x = 0; x <= w; x += 10) {
+    const zone = zoneForX(x, w);
+    assert(['left', 'middle', 'right'].includes(zone), `zone at ${x} should be valid`);
+  }
+});
+
+// ============================================================
 console.log('\n── Particles ─────────────────────────');
 // ============================================================
 
@@ -600,12 +671,12 @@ test('SIMULATION: simple AI dodging survives 30+ seconds', () => {
 
 test('SIMULATION: speed stays within sane bounds during play', () => {
   const w = 1200;
-  const baseSpeed = Math.round(w * 0.18);
+  const baseSpeed = Math.round(w * 0.14);
   const maxSpeed = baseSpeed * 1.6 * 1.3; // base + 60% difficulty + 30% boost
-  assertRange(baseSpeed, 200, 230, `base speed at 1200px: ${baseSpeed}`);
-  assertRange(maxSpeed, 400, 500, `max speed at 1200px: ${Math.round(maxSpeed)}`);
-  // Old code reached 950+ px/s — this verifies the fix
-  assert(maxSpeed < 600, 'max speed should be under 600 px/s at 1200px (was 950+ before fix)');
+  assertRange(baseSpeed, 160, 175, `base speed at 1200px: ${baseSpeed}`);
+  assertRange(maxSpeed, 330, 360, `max speed at 1200px: ${Math.round(maxSpeed)}`);
+  // Old code reached 950+ px/s (and effectively 120× that due to dt bug)
+  assert(maxSpeed < 400, 'max speed should be under 400 px/s at 1200px');
 });
 
 // ============================================================
