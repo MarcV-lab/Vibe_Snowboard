@@ -25,11 +25,25 @@ class Renderer {
     this.canvas.style.width = this.width + 'px';
     this.canvas.style.height = this.height + 'px';
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.baseY = this.height * 0.62;
+  }
+
+  /**
+   * Dynamic camera: track the player's terrain height so they stay at a
+   * fixed vertical screen position (~42% from top) while the downhill
+   * slope drops away beneath them. Also computes a camera altitude
+   * offset for parallax background descent.
+   */
+  updateCamera(game) {
+    const playerH = game.terrain.getHeightAt(game.player.sampleX);
+    this.baseY = this.height * 0.42 - playerH;
+    // Camera altitude for parallax: as the player descends, background
+    // mountains shift up slightly to reinforce the feeling of dropping.
+    this.cameraAltitude = playerH;
   }
 
   render(game, dt) {
     this.time += dt;
+    this.updateCamera(game);
     const ctx = this.ctx;
     const W = this.width;
     const H = this.height;
@@ -80,6 +94,9 @@ class Renderer {
 
   _drawParallaxMountains(ctx, W, H, game) {
     const scroll = game.terrain.scrollX;
+    // Vertical parallax: as camera descends (cameraAltitude grows), background
+    // mountains shift up at a fraction of the rate — reinforces downhill feel.
+    const alt = (this.cameraAltitude || 0) * 0.15;
     const layers = [
       { factor: 0.15, color: 'rgba(40,60,100,0.7)',  base: 0.50, amp: 80, step: 200 },
       { factor: 0.30, color: 'rgba(55,80,130,0.55)', base: 0.58, amp: 60, step: 150 },
@@ -93,7 +110,7 @@ class Renderer {
       const offset = scroll * layer.factor;
       for (let x = 0; x <= W + layer.step; x += layer.step) {
         const wx = x + offset;
-        const y = H * layer.base
+        const y = H * layer.base - alt * layer.factor
           + Math.sin(wx * 0.005) * layer.amp
           + Math.sin(wx * 0.013) * layer.amp * 0.4;
         ctx.lineTo(x, y);

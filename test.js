@@ -97,7 +97,7 @@ function makeWorld(viewWidth = 1200) {
   const terrain = new Terrain();
   const player = new Player(terrain);
   const obstacles = new ObstacleManager(terrain);
-  const baseSpeed = Math.round(viewWidth * 0.14);
+  const baseSpeed = Math.round(viewWidth * 0.28);
   player.configure(viewWidth);
   obstacles.configure(viewWidth, baseSpeed);
   obstacles.reset();
@@ -320,23 +320,23 @@ test('REGRESSION: lane width scales with view width', () => {
 
 test('REGRESSION: reaction time is consistent across screen sizes', () => {
   // Reaction time = (viewWidth - screenAnchor) / baseSpeed
-  // Should be ~5s on any screen because both scale proportionally.
+  // Should be ~2.5s on any screen because both scale proportionally.
   for (const w of [400, 800, 1200, 1920]) {
-    const baseSpeed = Math.round(w * 0.14);
+    const baseSpeed = Math.round(w * 0.28);
     const anchor = Math.round(w * 0.28);
     const reactionTime = (w - anchor) / baseSpeed;
-    assertRange(reactionTime, 4.5, 5.5,
-      `reaction time at ${w}px: ${reactionTime.toFixed(2)}s should be ~5s`);
+    assertRange(reactionTime, 2.0, 3.0,
+      `reaction time at ${w}px: ${reactionTime.toFixed(2)}s should be ~2.5s`);
   }
 });
 
 test('REGRESSION: mobile screen (400px) has playable reaction time', () => {
   const w = 400;
-  const baseSpeed = Math.round(w * 0.14); // 56 px/s
+  const baseSpeed = Math.round(w * 0.28); // 112 px/s
   const anchor = Math.round(w * 0.28);    // 112 px
   const reactionTime = (w - anchor) / baseSpeed;
-  assert(reactionTime > 4.0,
-    `mobile reaction time ${reactionTime.toFixed(2)}s should be > 4s (was 0.17s before fix)`);
+  assert(reactionTime > 2.0,
+    `mobile reaction time ${reactionTime.toFixed(2)}s should be > 2s`);
 });
 
 // ============================================================
@@ -382,21 +382,21 @@ test('REGRESSION: spawn gaps scale with view width', () => {
   const terrain = new Terrain();
   const obs = new ObstacleManager(terrain);
 
-  obs.configure(400, 56);
+  obs.configure(400, 112);
   const mobileGapMin = obs.spawnGapMin;
 
-  obs.configure(1200, 168);
+  obs.configure(1200, 336);
   const desktopGapMin = obs.spawnGapMin;
 
   assert(desktopGapMin > mobileGapMin,
     'desktop gaps should be larger than mobile (proportional scaling)');
-  // Ratio should match speed ratio (168/56 = 3)
+  // Ratio should match speed ratio (336/112 = 3)
   assertClose(desktopGapMin / mobileGapMin, 3, 0.2, 'gap ratio should match speed ratio');
 });
 
 test('REGRESSION: time between obstacles is 2.5–5s at base speed', () => {
   for (const w of [400, 1200, 1920]) {
-    const baseSpeed = Math.round(w * 0.14);
+    const baseSpeed = Math.round(w * 0.28);
     const terrain = new Terrain();
     const obs = new ObstacleManager(terrain);
     obs.configure(w, baseSpeed);
@@ -671,12 +671,84 @@ test('SIMULATION: simple AI dodging survives 30+ seconds', () => {
 
 test('SIMULATION: speed stays within sane bounds during play', () => {
   const w = 1200;
-  const baseSpeed = Math.round(w * 0.14);
+  const baseSpeed = Math.round(w * 0.28);
   const maxSpeed = baseSpeed * 1.6 * 1.3; // base + 60% difficulty + 30% boost
-  assertRange(baseSpeed, 160, 175, `base speed at 1200px: ${baseSpeed}`);
-  assertRange(maxSpeed, 330, 360, `max speed at 1200px: ${Math.round(maxSpeed)}`);
-  // Old code reached 950+ px/s (and effectively 120× that due to dt bug)
-  assert(maxSpeed < 400, 'max speed should be under 400 px/s at 1200px');
+  assertRange(baseSpeed, 330, 340, `base speed at 1200px: ${baseSpeed}`);
+  assertRange(maxSpeed, 680, 710, `max speed at 1200px: ${Math.round(maxSpeed)}`);
+  assert(maxSpeed < 800, 'max speed should be under 800 px/s at 1200px');
+});
+
+// ============================================================
+console.log('\n── Downhill Terrain ──────────────────');
+// ============================================================
+
+test('terrain has continuous downhill grade', () => {
+  const t = new Terrain();
+  // Test the raw height function directly (avoids point streaming/trimming)
+  const h1 = t._heightAt(0);
+  const h2 = t._heightAt(5000);
+  const h3 = t._heightAt(10000);
+  // With 6% grade: h(5000) ≈ h(0) + 300, h(10000) ≈ h(0) + 600
+  // Hills add ±78px variation, so the trend should still be clearly downward
+  assert(h2 > h1 + 150, `h(5000)=${h2.toFixed(0)} should be > h(0)=${h1.toFixed(0)} + 150`);
+  assert(h3 > h2 + 150, `h(10000)=${h3.toFixed(0)} should be > h(5000)=${h2.toFixed(0)} + 150`);
+});
+
+test('downhill grade is approximately 6%', () => {
+  const t = new Terrain();
+  // Sample the raw function over a long distance to average out hills
+  const h1 = t._heightAt(0);
+  const h2 = t._heightAt(20000);
+  const grade = (h2 - h1) / 20000;
+  assertRange(grade, 0.04, 0.08, `grade ${grade.toFixed(3)} should be ~0.06`);
+});
+
+test('dynamic camera keeps player at fixed screen Y', () => {
+  const t = new Terrain();
+  const p = new Player(t);
+  p.configure(1200);
+
+  // Mock renderer-like camera calculation
+  const screenH = 800;
+  const getBaseY = () => screenH * 0.42 - t.getHeightAt(p.sampleX);
+  const getPlayerScreenY = () => getBaseY() + t.getHeightAt(p.sampleX) - p.y;
+
+  // At scroll position 0
+  t.scrollX = 0;
+  const y1 = getPlayerScreenY();
+
+  // Scroll far forward — terrain drops due to downhill grade.
+  // Must stream terrain so points exist at the new position.
+  for (let i = 0; i < 1200; i++) t.update(5, 1200);
+  const y2 = getPlayerScreenY();
+
+  // Player screen Y should be the SAME (camera tracks terrain)
+  assertClose(y1, y2, 1, `player screen Y should be constant: ${y1.toFixed(1)} vs ${y2.toFixed(1)}`);
+  // And should be at ~42% of screen height
+  assertClose(y1, screenH * 0.42, 1, `player should be at 42% of screen: ${y1.toFixed(1)}`);
+});
+
+test('terrain ahead of player is lower on screen (downhill visual)', () => {
+  const t = new Terrain();
+  const p = new Player(t);
+  p.configure(1200);
+  t.scrollX = 0;
+  // Stream terrain well ahead of the player
+  for (let i = 0; i < 200; i++) t.update(5, 1200);
+  t.scrollX = 0; // reset scroll for consistent sampling
+
+  const screenH = 800;
+  const baseY = screenH * 0.42 - t.getHeightAt(p.sampleX);
+
+  // Terrain at player position
+  const playerScreenY = baseY + t.getHeightAt(p.sampleX);
+  // Terrain ahead (higher worldX = further down the mountain)
+  const aheadWorldX = p.sampleX + 500;
+  const aheadScreenY = baseY + t.getHeightAt(aheadWorldX);
+
+  // Ahead should be LOWER on screen (larger Y in canvas coords)
+  assert(aheadScreenY > playerScreenY,
+    `terrain ahead (y=${aheadScreenY.toFixed(0)}) should be lower on screen than player (y=${playerScreenY.toFixed(0)})`);
 });
 
 // ============================================================

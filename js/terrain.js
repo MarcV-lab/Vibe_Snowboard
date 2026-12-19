@@ -23,15 +23,21 @@ class Terrain {
     this._generateUpTo(2400);
   }
 
-  /** Raw terrain height function (world coords). Smooth, rolling slope. */
+  /** Raw terrain height function (world coords). Continuous downhill grade
+   *  with rolling hills — the mountain never ends, the camera tracks the
+   *  player vertically so they stay at a fixed screen position while the
+   *  slope drops away beneath them. */
   _heightAt(worldX) {
     const s = this._seedOffsets;
     let h = 0;
-    h += Math.sin(worldX * 0.0016 + s[0]) * 90;
-    h += Math.sin(worldX * 0.0043 + s[1]) * 35;
-    h += Math.sin(worldX * 0.011 + s[2]) * 12;
-    // Gentle overall downhill trend with periodic steeps and flats
-    h += Math.sin(worldX * 0.0004) * 60;
+    // Rolling hills — reduced amplitude so the downhill grade dominates
+    h += Math.sin(worldX * 0.0016 + s[0]) * 50;
+    h += Math.sin(worldX * 0.0043 + s[1]) * 20;
+    h += Math.sin(worldX * 0.011 + s[2]) * 8;
+    // Continuous downhill: terrain drops as worldX increases (going forward).
+    // Positive h = lower on screen (canvas Y grows downward).
+    // 6% grade — noticeable but not extreme.
+    h += worldX * 0.06;
     return h;
   }
 

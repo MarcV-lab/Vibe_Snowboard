@@ -40,12 +40,12 @@ class Game {
 
   /**
    * Scale all speed and layout values to the current view width.
-   * Reference: baseSpeed = 14% of screen width per second.
-   * Obstacle at right edge takes ~5s to reach the player at 28% anchor.
+   * baseSpeed = 28% of screen width per second.
+   * Obstacle at right edge takes ~2.5s to reach the player at 28% anchor.
    */
   _configureForWidth() {
     const w = this.renderer.width;
-    this.baseSpeed = Math.round(w * 0.14);
+    this.baseSpeed = Math.round(w * 0.28);
     this.player.configure(w);
     this.obstacles.configure(w, this.baseSpeed);
     // If a game is in progress, keep current speed within new bounds
@@ -147,6 +147,9 @@ class Game {
   }
 
   update(dt) {
+    // Update dynamic camera BEFORE using baseY for collisions/particles
+    this.renderer.updateCamera(this);
+
     if (this.input.mutePressed) {
       this.audio.toggleMute();
     }
