@@ -2,6 +2,11 @@
   "schemaVersion": 2,
   "kind": "app",
   "name": "snowboard-downhill",
+  "deployment": {
+    "organizationId": "c24729b0-4e8b-4ed7-907f-7e15d5119ddb",
+    "workspaceId": "7d2af021-d762-427a-b5da-1b737d1d9393",
+    "appId": "01a28bc7-85e2-717a-a92f-5ea015a18790"
+  },
   "modules": [
     {
       "type": "app",
