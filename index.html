@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Snowboard Downhill</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="score">0</div>
+    <div id="combo"></div>
+    <div id="speed"></div>
+  </div>
+
+  <div id="high-score" class="hidden">Best: <span id="high-score-value">0</span></div>
+
+  <div id="menu" class="overlay">
+    <h1>Snowboard<br>Downhill</h1>
+    <p class="tagline">Carve. Jump. Survive.</p>
+    <button id="start-btn">Drop In</button>
+    <div class="controls-hint">
+      <span>&#8592; &#8594; Carve</span>
+      <span>&#8593; / Space / Tap — Jump</span>
+      <span>M — Mute</span>
+    </div>
+  </div>
+
+  <div id="game-over" class="overlay hidden">
+    <h2>Wipeout!</h2>
+    <div class="final-stats">
+      <div>Score: <span id="final-score">0</span></div>
+      <div>Best: <span id="final-best">0</span></div>
+      <div id="new-record" class="hidden">&#127942; New Record!</div>
+    </div>
+    <button id="restart-btn">Ride Again</button>
+  </div>
+
+  <script src="js/input.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/terrain.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/obstacles.js"></script>
+  <script src="js/particles.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
